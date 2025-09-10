@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: kanban-backend
+    env: node
+    branch: main
+    buildCommand: npm install --prefix backend
+    startCommand: node backend/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: SENDGRID_API_KEY
+        sync: false
+  - type: static
+    name: kanban-frontend
+    branch: main
+    buildCommand: npm install --prefix frontend && npm run build --prefix frontend
+    staticPublishPath: frontend/build
+    envVars:
+      - key: REACT_APP_API_URL
+        value: https://${{kanban-backend.ONRENDER_URL}}
+      - key: NODE_VERSION
+        value: 18.16.0
