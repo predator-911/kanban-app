@@ -14,18 +14,14 @@ const useBoardStore = create((set, get) => ({
   loadBoard: async (boardId) => {
     set({ loading: true, error: null });
     try {
-      // First try to get the board
       let board;
       try {
         const res = await axios.get(`/boards/${boardId}`);
         board = res.data;
       } catch (err) {
         if (err.response?.status === 404) {
-          // Board doesn't exist, create it
-          console.log('Board not found, creating new board...');
-          await get().createDemoBoard();
-          const res = await axios.get(`/boards/${boardId}`);
-          board = res.data;
+          console.log('Board not found, creating demo board...');
+          board = await get().createDemoBoard(boardId);
         } else {
           throw err;
         }
@@ -33,7 +29,6 @@ const useBoardStore = create((set, get) => ({
 
       set({ currentBoard: board, loading: false });
       
-      // Join the board room via socket
       if (socket.connected) {
         socket.emit('joinBoard', boardId);
       } else {
@@ -50,68 +45,106 @@ const useBoardStore = create((set, get) => ({
     }
   },
 
-  createDemoBoard: async () => {
+  createDemoBoard: async (boardId = null) => {
     try {
-      // Create a demo board with sample data
-      const boardRes = await axios.post('/boards', { title: 'My Kanban Board' });
-      const boardId = boardRes.data.id;
+      set({ loading: true });
+      
+      // Create the board with specific ID if provided
+      const boardData = { title: 'My Kanban Board' };
+      const boardRes = await axios.post('/boards', boardData);
+      const createdBoardId = boardRes.data.id;
 
       // Create columns
       const todoCol = await axios.post('/columns', { 
-        title: 'To Do', 
-        boardId, 
+        title: '📝 To Do', 
+        boardId: createdBoardId, 
         order: 0 
       });
+      
       const progressCol = await axios.post('/columns', { 
-        title: 'In Progress', 
-        boardId, 
+        title: '🚀 In Progress', 
+        boardId: createdBoardId, 
         order: 1 
       });
-      const doneCol = await axios.post('/columns', { 
-        title: 'Done', 
-        boardId, 
+      
+      const reviewCol = await axios.post('/columns', { 
+        title: '👀 Review', 
+        boardId: createdBoardId, 
         order: 2 
+      });
+      
+      const doneCol = await axios.post('/columns', { 
+        title: '✅ Done', 
+        boardId: createdBoardId, 
+        order: 3 
       });
 
       // Create sample cards
       await axios.post('/cards', {
-        title: 'Welcome to your Kanban board!',
-        description: 'Click on me to edit. Drag me to move between columns.',
+        title: '🎉 Welcome to your Kanban board!',
+        description: 'Click on this card to edit it. You can change the title, description, add labels, and assign due dates. Drag cards between columns to update their status.',
         columnId: todoCol.data.id,
         order: 0,
-        boardId,
-        labels: ['welcome']
+        labels: ['welcome', 'tutorial'],
+        dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() // 7 days from now
       });
 
       await axios.post('/cards', {
-        title: 'Add your first task',
-        description: 'Start organizing your work with cards',
+        title: '📋 Plan your first project',
+        description: 'Break down your project into smaller, manageable tasks. Each task becomes a card on this board.',
         columnId: todoCol.data.id,
         order: 1,
-        boardId,
-        labels: ['task']
+        labels: ['planning', 'high-priority']
       });
 
       await axios.post('/cards', {
-        title: 'Sample in-progress item',
-        description: 'This shows how work in progress looks',
+        title: '🔍 Research task',
+        description: 'Currently investigating the best approach for the new feature implementation.',
         columnId: progressCol.data.id,
         order: 0,
-        boardId
+        labels: ['research']
       });
 
       await axios.post('/cards', {
-        title: 'Completed task',
-        description: 'Great job! This task is finished.',
-        columnId: doneCol.data.id,
-        order: 0,
-        boardId,
-        labels: ['completed']
+        title: '💻 Implement core functionality',
+        description: 'Working on the main features of the application.',
+        columnId: progressCol.data.id,
+        order: 1,
+        labels: ['development', 'backend']
       });
 
-      return boardRes.data;
+      await axios.post('/cards', {
+        title: '🎨 UI/UX improvements',
+        description: 'Enhanced the user interface based on feedback. Ready for final review.',
+        columnId: reviewCol.data.id,
+        order: 0,
+        labels: ['design', 'frontend']
+      });
+
+      await axios.post('/cards', {
+        title: '📱 Mobile responsiveness',
+        description: 'Successfully implemented responsive design. App now works perfectly on mobile devices.',
+        columnId: doneCol.data.id,
+        order: 0,
+        labels: ['mobile', 'responsive', 'completed']
+      });
+
+      await axios.post('/cards', {
+        title: '🚀 Initial setup',
+        description: 'Project initialization and basic structure setup completed.',
+        columnId: doneCol.data.id,
+        order: 1,
+        labels: ['setup', 'completed']
+      });
+
+      // Fetch the complete board with all relations
+      const completeBoard = await axios.get(`/boards/${createdBoardId}`);
+      set({ loading: false });
+      
+      return completeBoard.data;
     } catch (err) {
       console.error('Failed to create demo board:', err);
+      set({ loading: false, error: 'Failed to create demo board' });
       throw err;
     }
   },
